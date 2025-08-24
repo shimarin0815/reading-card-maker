@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>読書感想文お助けカードメーカー</title>
+  <meta name="description" content="入力からテンプレカードを自動生成。並べ替えて、コピペ/ダウンロードで感想文が完成！オフラインOK・個人情報は保存しません。" />
+  <style>
+    :root{
+      --bg: #f7f7fb;
+      --panel: #ffffff;
+      --text: #222;
+      --muted: #70768b;
+      --brand: #7c5cff; /* ラベンダー */
+      --brand-2: #ff92c2; /* サクラ */
+      --ok: #19a974;
+      --warn: #ffb200;
+      --shadow: 0 8px 20px rgba(38,43,72,.08);
+      --radius: 18px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", Meiryo, "Noto Sans JP", sans-serif;
+      color:var(--text);
+      background: radial-gradient(1200px 600px at 10% -10%, rgba(124,92,255,.15), transparent 60%),
+                  radial-gradient(1200px 600px at 100% 0%, rgba(255,146,194,.15), transparent 60%),
+                  var(--bg);
+    }
+    header{
+      position:sticky; top:0; z-index:10;
+      backdrop-filter:saturate(120%) blur(10px);
+      background: rgba(255,255,255,.6);
+      border-bottom: 1px solid rgba(0,0,0,.06);
+    }
+    .wrap{max-width:1100px; margin:0 auto; padding:18px 16px}
+    .hero{display:flex; gap:20px; align-items:center; padding:10px 0}
+    .logo{width:46px; height:46px; border-radius:14px; background:linear-gradient(135deg,var(--brand),var(--brand-2)); box-shadow:var(--shadow); display:grid; place-items:center; color:#fff; font-weight:800}
+    h1{font-size:20px; margin:0}
+    .sub{color:var(--muted); font-size:13px}
+    main{display:grid; grid-template-columns: 360px 1fr; gap:18px; padding:16px}
+    @media (max-width: 900px){ main{grid-template-columns:1fr} }
+
+    .card{background:var(--panel); border-radius:var(--radius); box-shadow:var(--shadow); padding:16px}
+    .card h2{font-size:16px; margin:0 0 10px}
+    label{display:block; font-size:12px; color:var(--muted); margin:10px 0 6px}
+    input[type="text"], textarea{width:100%; border:1px solid #e5e7ee; border-radius:12px; padding:10px 12px; font:inherit; background:#fff}
+    textarea{min-height:84px; resize:vertical}
+    .row{display:flex; gap:10px}
+
+    .btn{appearance:none; border:none; background:linear-gradient(135deg,var(--brand),var(--brand-2)); color:#fff; padding:10px 14px; border-radius:12px; font-weight:700; box-shadow:var(--shadow); cursor:pointer}
+    .btn.secondary{background:#fff; color:var(--text); border:1px solid #e5e7ee}
+    .btn.ghost{background:transparent; color:var(--muted)}
+
+    .tips{font-size:12px; color:var(--muted)}
+
+    .kanban{display:grid; grid-template-columns: repeat(auto-fill,minmax(240px,1fr)); gap:12px}
+    .kcard{background:#fff; border-radius:16px; box-shadow:var(--shadow); padding:12px; border:2px dashed transparent}
+    .kcard h3{font-size:14px; margin:2px 0 6px}
+    .kcard .badge{font-size:11px; color:#fff; background:linear-gradient(135deg,var(--brand),var(--brand-2)); padding:3px 8px; border-radius:999px; display:inline-block}
+    .kcontent[contenteditable]{outline:none}
+    .kcontent{white-space:pre-wrap; line-height:1.6}
+    .ktools{display:flex; gap:8px; justify-content:flex-end; margin-top:8px}
+    .ktools .mini{font-size:12px; padding:6px 8px; border-radius:10px}
+
+    .dragging{opacity:.6}
+    .kcard.drag-over{border-color:#c9b6ff}
+
+    .preview{background:#fff; padding:16px; border-radius:14px; box-shadow:var(--shadow); min-height:120px}
+    .muted{color:var(--muted)}
+
+    footer{padding:30px 16px; text-align:center; color:var(--muted); font-size:12px}
+    .sep{height:1px; background:linear-gradient(90deg,transparent, rgba(0,0,0,.08), transparent); margin:16px 0}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap hero">
+      <div class="logo" aria-hidden="true">📚</div>
+      <div>
+        <h1>読書感想文お助けカードメーカー</h1>
+        <div class="sub">入力→カード自動生成→並べ替え→コピー/ダウンロードで完成。オフラインOK・外部APIなし。</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <main>
+      <!-- 左：入力 -->
+      <section class="card" aria-labelledby="formTitle">
+        <h2 id="formTitle">1) 本の情報を入力</h2>
+        <label>本のタイトル</label>
+        <input id="title" type="text" placeholder="例：走れメロス" />
+
+        <label>登場人物（カンマ区切り）</label>
+        <input id="characters" type="text" placeholder="メロス, セリヌンティウス" />
+
+        <label>好きな場面（短い要約）</label>
+        <textarea id="favorite" placeholder="メロスが親友のために走り続ける場面"></textarea>
+
+        <div class="row">
+          <div style="flex:1">
+            <label>その場面が好きな理由</label>
+            <textarea id="reason" placeholder="約束を守る姿に心を動かされたから"></textarea>
+          </div>
+          <div style="flex:1">
+            <label>読んで学んだこと / 自分の体験</label>
+            <textarea id="insight" placeholder="友情の大切さ。自分も部活で..."></textarea>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="generate">カードを作る</button>
+          <button class="btn secondary" id="clear">入力をクリア</button>
+        </div>
+        <p class="tips">※ 入力内容はブラウザ内だけに一時保存されます（サーバー送信なし）。</p>
+      </section>
+
+      <!-- 右：カードエリア → 並べ替え可能 -->
+      <section class="card" aria-labelledby="cardsTitle">
+        <h2 id="cardsTitle">2) カードを並べ替え・編集</h2>
+        <div class="tips">✋ ドラッグ＆ドロップで順番を変えられます。文字は直接編集できます。</div>
+        <div class="kanban" id="kanban" aria-live="polite"></div>
+
+        <div class="row" style="margin-top:10px; flex-wrap:wrap">
+          <button class="btn" id="addCard">＋ カードを追加</button>
+          <button class="btn secondary" id="resetCards">カードを初期化</button>
+        </div>
+
+        <div class="sep"></div>
+        <h2>3) 作文プレビュー</h2>
+        <div class="row" style="margin-bottom:10px; flex-wrap:wrap">
+          <button class="btn" id="makeEssay">プレビューを作る</button>
+          <button class="btn secondary" id="copyEssay">全文をコピー</button>
+          <button class="btn secondary" id="downloadTxt">TXTをダウンロード</button>
+          <button class="btn ghost" id="print">印刷</button>
+        </div>
+        <div class="preview" id="preview" aria-label="作文プレビュー"><span class="muted">ここに文章が表示されます。</span></div>
+      </section>
+    </main>
+
+    <footer>
+      © 読書感想文お助けカードメーカー — ローカル動作 / オープンソース可
+    </footer>
+  </div>
+
+  <script>
+    // --- 小さなユーティリティ ---
+    const $ = (s, root=document) => root.querySelector(s);
+    const $$ = (s, root=document) => Array.from(root.querySelectorAll(s));
+
+    // 入力をローカルに保存（個人情報は送信しません）
+    const inputs = ["title","characters","favorite","reason","insight"];
+    function saveInputs(){
+      const data = Object.fromEntries(inputs.map(id=>[id,$(`#${id}`).value]));
+      localStorage.setItem('rcb.inputs', JSON.stringify(data));
+    }
+    function loadInputs(){
+      const data = JSON.parse(localStorage.getItem('rcb.inputs')||'{}');
+      for(const id of inputs){ if(data[id]) $(`#${id}`).value = data[id]; }
+    }
+
+    inputs.forEach(id=>{
+      $(`#${id}`).addEventListener('input', saveInputs);
+    });
+
+    // --- カード生成 ---
+    const defaults = () => ({
+      intro: `【導入】\n『${$('#title').value||'作品名'}』は、${($('#characters').value||'登場人物').split(',')[0]?.trim()||'主人公'}などが登場する物語です。わたしは特に、${$('#favorite').value||'好きな場面'}に心をひかれました。`,
+      body: `【展開】\nその場面では、${$('#favorite').value||'出来事の要約'}。この出来事から、登場人物の気持ちや関係がよく分かりました。`,
+      feel: `【感想】\nわたしがこの場面を好きだと思った理由は、${$('#reason').value||'理由'}からです。読んでいて、${$('#insight').value||'学んだこと・自分の体験'}を思い出しました。これからは、${$('#insight').value ? '自分の生活でも活かしていきたいです。' : '自分も同じように行動したいと思いました。'}`
+    });
+
+    function createCard(type, text){
+      const el = document.createElement('div');
+      el.className = 'kcard';
+      el.draggable = true;
+      el.dataset.type = type;
+      el.innerHTML = `
+        <span class="badge">${labelOf(type)}</span>
+        <h3>${titleOf(type)}</h3>
+        <div class="kcontent" contenteditable="true">${escapeHtml(text).replace(/\n/g,'<br>')}</div>
+        <div class="ktools">
+          <button class="mini btn secondary" data-act="dup">複製</button>
+          <button class="mini btn secondary" data-act="del">削除</button>
+        </div>
+      `;
+      addDragHandlers(el);
+      return el;
+    }
+
+    function labelOf(type){
+      return type==='intro'?'導入': type==='body'?'展開': type==='feel'?'感想':'カード';
+    }
+    function titleOf(type){
+      return type==='intro'?'読み始めの説明': type==='body'?'出来事の説明': type==='feel'?'自分の考え':'追加入力';
+    }
+    function escapeHtml(str){
+      return str.replace(/[&<>"']/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[s]));
+    }
+
+    const kanban = $('#kanban');
+
+    function generate(){
+      kanban.innerHTML = '';
+      const d = defaults();
+      kanban.appendChild(createCard('intro', d.intro));
+      kanban.appendChild(createCard('body', d.body));
+      kanban.appendChild(createCard('feel', d.feel));
+      saveCards();
+    }
+
+    $('#generate').addEventListener('click', generate);
+
+    $('#clear').addEventListener('click', ()=>{
+      inputs.forEach(id=>{ $(`#${id}`).value=''; });
+      saveInputs();
+    });
+
+    $('#addCard').addEventListener('click', ()=>{
+      kanban.appendChild(createCard('extra', '【追記】\nここに自由に書き足そう。'));
+      saveCards();
+    });
+
+    $('#resetCards').addEventListener('click', ()=>{
+      if(confirm('カードを初期状態に戻します。よろしいですか？')) generate();
+    });
+
+    // --- ドラッグ＆ドロップ並べ替え ---
+    function addDragHandlers(card){
+      card.addEventListener('dragstart', (e)=>{
+        card.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      card.addEventListener('dragend', ()=>{
+        card.classList.remove('dragging');
+        saveCards();
+      });
+      card.addEventListener('dragover', (e)=>{ e.preventDefault(); });
+      card.addEventListener('dragenter', ()=> card.classList.add('drag-over'));
+      card.addEventListener('dragleave', ()=> card.classList.remove('drag-over'));
+      card.addEventListener('drop', (e)=>{
+        e.preventDefault();
+        const dragging = $('.dragging');
+        if(dragging && dragging!==card){
+          const cards = $$('.kcard', kanban);
+          const from = cards.indexOf(dragging);
+          const to = cards.indexOf(card);
+          if(from < to){ kanban.insertBefore(dragging, card.nextSibling); }
+          else{ kanban.insertBefore(dragging, card); }
+        }
+        card.classList.remove('drag-over');
+      });
+
+      card.addEventListener('input', debounce(saveCards, 300));
+      card.addEventListener('click', (e)=>{
+        const act = e.target?.dataset?.act;
+        if(act==='del'){
+          if(confirm('このカードを削除しますか？')){ card.remove(); saveCards(); }
+        }
+        if(act==='dup'){
+          const copy = createCard(card.dataset.type, card.querySelector('.kcontent').innerText);
+          card.after(copy); saveCards();
+        }
+      });
+    }
+
+    function debounce(fn,ms){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a),ms) } }
+
+    // --- 作文プレビュー＆出力 ---
+    function makeEssayText(){
+      const blocks = $$('.kcard').map(c=> c.querySelector('.kcontent').innerText.trim()).filter(Boolean);
+      return blocks.join('\n\n');
+    }
+    $('#makeEssay').addEventListener('click', ()=>{
+      const text = makeEssayText();
+      $('#preview').innerHTML = text ? text.split('\n').map(p=>`<p>${escapeHtml(p)}</p>`).join('') : '<span class="muted">カードを編集してからボタンを押すと、ここに表示されます。</span>';
+    });
+
+    $('#copyEssay').addEventListener('click', async ()=>{
+      const text = makeEssayText();
+      if(!text) return alert('内容が空です');
+      try{ await navigator.clipboard.writeText(text); alert('クリップボードにコピーしました！'); }
+      catch{ alert('コピーに失敗しました。手動で選択してコピーしてください。'); }
+    });
+
+    $('#downloadTxt').addEventListener('click', ()=>{
+      const text = makeEssayText();
+      if(!text) return alert('内容が空です');
+      const blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+      const a = document.createElement('a');
+      const file = ($('#title').value || '読書感想文') + '.txt';
+      a.href = URL.createObjectURL(blob); a.download = file; a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    $('#print').addEventListener('click', ()=>{ window.print(); });
+
+    // --- カードの保存/復元（ローカルのみ） ---
+    function saveCards(){
+      const data = $$('.kcard').map(c=>({
+        type: c.dataset.type,
+        html: c.querySelector('.kcontent').innerHTML
+      }));
+      localStorage.setItem('rcb.cards', JSON.stringify(data));
+    }
+    function loadCards(){
+      const raw = localStorage.getItem('rcb.cards');
+      if(!raw){ generate(); return; }
+      try{
+        const data = JSON.parse(raw);
+        kanban.innerHTML = '';
+        data.forEach(({type, html})=>{
+          const el = createCard(type, html.replaceAll('<br>','\n').replace(/<[^>]*>/g,''));
+          kanban.appendChild(el);
+        });
+      }catch{
+        generate();
+      }
+    }
+
+    // 初期化
+    loadInputs();
+    loadCards();
+  </script>
+</body>
+</html>
